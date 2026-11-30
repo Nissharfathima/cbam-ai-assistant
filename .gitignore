@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Generated vector database (rebuild with: python -m backend.ingest)
+vector_store/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Env / OS / editor
+.env
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Source documents (add your own permitted PDFs locally)
+documents/*
+!documents/.gitkeep
