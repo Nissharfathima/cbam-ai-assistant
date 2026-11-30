@@ -23,7 +23,7 @@ Install the following before running the application:
 ## 1. Clone the Repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/cbam-ai-assistant.git
+git clone https://github.com/Nissharfathima/cbam-ai-assistant.git
 cd cbam-ai-assistant
 ```
 
@@ -80,9 +80,9 @@ cd ..
 
 ## 4. Add Documents and Create the Vector Database
 
-Place your permitted PDF documents inside the `documents/` folder.
+The repository includes a sample document, `documents/CBAM 2023 EU Regulation CELEX_32023R0956_EN_TXT.pdf` ([Regulation (EU) 2023/956](https://eur-lex.europa.eu/eli/reg/2023/956/oj) establishing CBAM), so you can run ingestion right away.
 
-The ingestion script reads the PDF named in `PDF_PATH` at the top of [`backend/ingest.py`](backend/ingest.py). Update that filename to match your document.
+The ingestion script reads the PDF named in `PDF_PATH` at the top of [`backend/ingest.py`](backend/ingest.py). To use your own permitted PDF, place it in the `documents/` folder and update that filename.
 
 Run the ingestion script from the project root:
 
@@ -200,4 +200,9 @@ curl -X POST http://127.0.0.1:8000/chat \
 - The application runs locally and requires Ollama.
 - The vector database is generated locally during ingestion.
 - Do not commit confidential documents, credentials, or environment files.
+- Sample document: Regulation (EU) 2023/956, source [EUR-Lex](https://eur-lex.europa.eu/eli/reg/2023/956/oj), © European Union. Reused under the EU reuse policy (Commission Decision 2011/833/EU).
 - This is a learning project. Answers may be incomplete or wrong. Always check the original regulation before making compliance decisions.
+
+## Author
+
+Built by **Nisshar Fathima** ([@Nissharfathima](https://github.com/Nissharfathima)).
