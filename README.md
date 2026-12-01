@@ -4,6 +4,18 @@ A local Retrieval-Augmented Generation (RAG) chatbot that answers questions abou
 
 No cloud APIs and no API keys. Everything runs on your machine.
 
+**Version 1.0.0**: first release. Further optimisations are planned.
+
+## Screenshots
+
+**Home screen with suggested questions**
+
+<img src="docs/images/home-screen.png" width="700" alt="CBAM AI Assistant home screen showing six suggested CBAM questions and a message box">
+
+**Answer grounded in the source document**
+
+<img src="docs/images/chat-answer.png" width="700" alt="CBAM AI Assistant answering 'Which products are covered by CBAM?' with the six covered sectors, citing page 9 of the knowledge base PDF">
+
 ## Tech Stack
 
 - React – Frontend (built with Vite)
