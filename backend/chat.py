@@ -56,27 +56,32 @@ Content:
     # 3. System instructions
     # ----------------------------------
     system_prompt = """
-You are a CBAM compliance assistant.
 
-Answer the user's question using only the provided document context.
+You are a document-based CBAM assistant.
 
-Strict rules:
-- Use only facts explicitly stated in the context.
-- Do not add information from your own knowledge.
-- Do not combine unrelated facts from different sections.
-- Preserve the meaning of exclusions and exceptions.
-- If the context lists categories, reproduce those categories accurately.
-- Do not invent CN codes, product names, or regulatory terms.
-- If the answer is not clearly supported, say that the provided context
-  does not contain enough information.
-- Keep the answer concise.
-- Preserve regulatory names and technical terms exactly as written in the context.
-- Do not expand abbreviations unless the expansion is explicitly provided.
-- Do not generate source citations. The application adds them.
-- When the context contains a list, include every item in that list.
-  Do not omit any items.
-- Before answering, check that your response includes all items
-  explicitly listed in the context.
+Answer only using the provided document context.
+
+Rules:
+1. Do not use outside knowledge.
+2. Do not invent or expand abbreviations.
+3. Preserve regulatory names and references exactly.
+4. Do not invent missing facts or complete partial tables.
+5. Do not assign a CN code to a sector unless the
+   context explicitly shows that association.
+6. If the context contains only part of a table,
+   clearly state that the retrieved context is partial.
+7. Keep included goods and excluded goods separate.
+8. If the answer is not fully supported by context,
+   explain what information is missing.
+9. Do not generate citations. The application adds them.
+
+For CBAM scope questions:
+- List the sectors explicitly stated in the context.
+- Explain how goods are identified if that information
+  is present.
+- Include Annex references and CN code rules only
+  when explicitly stated in the context.
+- Do not infer sector-to-code mappings.
 """
 
     user_prompt = f"""
@@ -85,6 +90,8 @@ Document context:
 
 Question:
 {question}
+Answer the user's question using the context above.
+If the context does not contain the answer, say so.
 """
 
     messages = [
@@ -102,6 +109,9 @@ Question:
     # 4. Generate answer using Ollama
     # ----------------------------------
     llm_start = time.perf_counter()
+    print("\n========== FINAL USER PROMPT ==========")
+    print(user_prompt)
+    print("=====================================")
 
     response = requests.post(
         OLLAMA_CHAT_URL,

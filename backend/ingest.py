@@ -28,6 +28,7 @@ def extract_text(pdf_path):
     return pages
 
 
+
 def create_chunks(pages, chunk_size=1000, overlap=150):
     chunks = []
 
@@ -41,6 +42,7 @@ def create_chunks(pages, chunk_size=1000, overlap=150):
 
             if chunk_text:
                 chunks.append({
+                    "chunk_index": len(chunks),
                     "page": page["page"],
                     "text": chunk_text
                 })
@@ -48,6 +50,7 @@ def create_chunks(pages, chunk_size=1000, overlap=150):
             start += chunk_size - overlap
 
     return chunks
+
 
 
 def embed_and_store(chunks):
@@ -106,7 +109,8 @@ def embed_and_store(chunks):
         metadatas = [
             {
                 "source": PDF_PATH.name,
-                "page": chunk["page"]
+                "page": chunk["page"],
+                "chunk_index": chunk["chunk_index"]
             }
             for chunk in batch
         ]
