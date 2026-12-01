@@ -63,6 +63,13 @@ def embed_and_store(chunks):
         path=str(BASE_DIR / "vector_store")
     )
 
+    # Start fresh so chunks from previously ingested documents don't linger
+    try:
+        client.delete_collection("cbam_documents")
+        print("Cleared existing collection: cbam_documents")
+    except Exception:
+        pass  # collection didn't exist yet
+
     collection = client.get_or_create_collection(
         name="cbam_documents",
         embedding_function=None

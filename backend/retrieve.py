@@ -11,12 +11,13 @@ client = chromadb.PersistentClient(
     path=str(BASE_DIR / "vector_store")
 )
 
-collection = client.get_collection(
-    name="cbam_documents"
-)
-
-
 def retrieve_chunks(question, top_k=5):
+    # Look up the collection on every call so a re-ingest is picked up
+    # without restarting the API
+    collection = client.get_collection(
+        name="cbam_documents"
+    )
+
     # Convert the question into an embedding
     response = requests.post(
         OLLAMA_URL,

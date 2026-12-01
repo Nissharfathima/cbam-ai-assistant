@@ -3,9 +3,12 @@ import ReactMarkdown from 'react-markdown'
 import { sendQuestion, checkHealth } from './api.js'
 
 const SUGGESTIONS = [
-  'What is CBAM and who does it apply to?',
-  'What are the reporting obligations during the transitional period?',
-  'How are embedded emissions calculated?',
+  'What is CBAM and why was it introduced?',
+  'Which products are covered by CBAM?',
+  'Do I need to comply if I import less than 50 tonnes?',
+  'When is the first CBAM declaration due?',
+  'How are CBAM certificates priced?',
+  "What's the default emission value for my CN code?",
 ]
 
 export default function App() {

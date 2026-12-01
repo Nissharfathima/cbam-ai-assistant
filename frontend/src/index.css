@@ -79,7 +79,13 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .empty { text-align: center; margin-top: 10vh; }
 .empty h2 { margin: 0 0 6px; font-size: 24px; }
 .empty p { color: var(--muted); margin: 0 0 24px; }
-.suggestions { display: flex; flex-direction: column; gap: 8px; max-width: 520px; margin: 0 auto; }
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+  max-width: 640px;
+  margin: 0 auto;
+}
 .suggestions button {
   background: var(--surface); border: 1px solid var(--border); color: var(--text);
   padding: 12px 14px; border-radius: 10px; text-align: left; font-size: 14px;
