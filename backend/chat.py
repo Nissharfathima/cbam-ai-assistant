@@ -19,8 +19,15 @@ def ask_question(question):
     # ----------------------------------
     retrieval_start = time.perf_counter()
 
-    chunks = retrieve_chunks(question, top_k=3)
+    chunks = retrieve_chunks(question, top_k=1)
+    print("\n========== RETRIEVED CHUNKS ==========")
 
+    for i, chunk in enumerate(chunks, 1):
+        print(f"\nChunk {i}")
+        print(f"Source: {chunk['source']}")
+        print(f"Page: {chunk['page']}")
+        print(f"Content:\n{chunk['text']}")
+        print("-----------------------------------")
     retrieval_time = time.perf_counter() - retrieval_start
 
     if not chunks:
@@ -49,16 +56,27 @@ Content:
     # 3. System instructions
     # ----------------------------------
     system_prompt = """
-You are a helpful CBAM compliance assistant.
+You are a CBAM compliance assistant.
 
 Answer the user's question using only the provided document context.
 
-Rules:
-- Do not invent facts.
-- If the context does not contain the answer, say so.
-- Explain regulatory concepts clearly.
-- Include source filenames and page numbers when relevant.
-- Keep answers clear and concise.
+Strict rules:
+- Use only facts explicitly stated in the context.
+- Do not add information from your own knowledge.
+- Do not combine unrelated facts from different sections.
+- Preserve the meaning of exclusions and exceptions.
+- If the context lists categories, reproduce those categories accurately.
+- Do not invent CN codes, product names, or regulatory terms.
+- If the answer is not clearly supported, say that the provided context
+  does not contain enough information.
+- Keep the answer concise.
+- Preserve regulatory names and technical terms exactly as written in the context.
+- Do not expand abbreviations unless the expansion is explicitly provided.
+- Do not generate source citations. The application adds them.
+- When the context contains a list, include every item in that list.
+  Do not omit any items.
+- Before answering, check that your response includes all items
+  explicitly listed in the context.
 """
 
     user_prompt = f"""
@@ -93,7 +111,8 @@ Question:
             "stream": False,
             "keep_alive": "10m",
             "options": {
-                "num_predict": 250
+                "num_predict": 250,
+                 "temperature": 0
             }
         },
         timeout=300
@@ -133,7 +152,24 @@ Question:
     print(f"Generation speed: {generation_speed:.2f} tokens/sec")
     print("===================================\n")
 
-    return result["message"]["content"]
+    # ----------------------------------
+    # 6. Prepare answer and citations
+    # ----------------------------------
+    answer = result["message"]["content"]
+
+    # Collect unique source references
+    sources = set()
+
+    for chunk in chunks:
+        sources.add((chunk["source"], chunk["page"]))
+
+    # Format citations
+    citation_text = "\n\nSources:\n"
+
+    for source, page in sorted(sources):
+        citation_text += f"- {source}, Page {page}\n"
+
+    return answer + citation_text
 
 
 if __name__ == "__main__":
