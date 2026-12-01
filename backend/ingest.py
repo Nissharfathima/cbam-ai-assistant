@@ -8,7 +8,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 PDF_PATH = (
     BASE_DIR
     / "documents"
-    / "CBAM 2023 EU Regulation CELEX_32023R0956_EN_TXT.pdf"
+    / "EU_CBAM_Knowledge_Base_RAG_public.pdf"
 )
 
 

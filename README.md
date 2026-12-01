@@ -80,7 +80,7 @@ cd ..
 
 ## 4. Add Documents and Create the Vector Database
 
-The repository includes a sample document, `documents/CBAM 2023 EU Regulation CELEX_32023R0956_EN_TXT.pdf` ([Regulation (EU) 2023/956](https://eur-lex.europa.eu/eli/reg/2023/956/oj) establishing CBAM), so you can run ingestion right away.
+The repository includes a sample document, `documents/EU_CBAM_Knowledge_Base_RAG_public.pdf`, a combined CBAM knowledge base built from five public EU sources (Regulation (EU) 2023/956, amending Regulation (EU) 2025/2083, the Commission CBAM factsheet and importer guidance, and the CN-code default values table). You can run ingestion right away.
 
 The ingestion script reads the PDF named in `PDF_PATH` at the top of [`backend/ingest.py`](backend/ingest.py). To use your own permitted PDF, place it in the `documents/` folder and update that filename.
 
@@ -200,7 +200,7 @@ curl -X POST http://127.0.0.1:8000/chat \
 - The application runs locally and requires Ollama.
 - The vector database is generated locally during ingestion.
 - Do not commit confidential documents, credentials, or environment files.
-- Sample document: Regulation (EU) 2023/956, source [EUR-Lex](https://eur-lex.europa.eu/eli/reg/2023/956/oj), © European Union. Reused under the EU reuse policy (Commission Decision 2011/833/EU).
+- Sample document: `EU_CBAM_Knowledge_Base_RAG_public.pdf` restructures and summarises public EU sources. Source: © European Union, reused under the Commission reuse policy (CC BY 4.0).
 - This is a learning project. Answers may be incomplete or wrong. Always check the original regulation before making compliance decisions.
 
 ## Author
