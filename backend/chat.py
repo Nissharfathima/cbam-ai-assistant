@@ -7,19 +7,92 @@ from backend.retrieve import retrieve_chunks
 
 OLLAMA_CHAT_URL = "http://localhost:11434/api/chat"
 
-CHAT_MODEL = "llama3.2:1b"
+CHAT_MODEL = "llama3.2:3b"
 
 
-def ask_question(question):
+def ask_question(question, history=None):
+
+    history = history or []
 
     total_start = time.perf_counter()
 
+  
     # ----------------------------------
-    # 1. Retrieve relevant document chunks
+    # 1. Prepare conversation history
     # ----------------------------------
+    valid_history = []
+
+    # Use only the most recent 6 messages
+    for message in history[-6:]:
+
+        role = message.get("role")
+        content = message.get("content", "")
+
+        if (
+            role in ["user", "assistant"]
+            and isinstance(content, str)
+            and content.strip()
+        ):
+            # Drop the citation list the app appends to answers;
+            # the model only needs the answer text itself
+            content = content.split("\n\nSources:\n")[0]
+
+            valid_history.append({
+                "role": role,
+                # Keep the beginning of long messages, not the end
+                "content": content[:1200]
+            })
+
+    # ----------------------------------
+    # 2. Build retrieval query
+    # ----------------------------------
+    # ----------------------------------
+    retrieval_query = question
+
+    previous_user_questions = [
+        message["content"]
+        for message in valid_history
+        if message["role"] == "user"
+    ]
+
+    if previous_user_questions:
+        previous_question = previous_user_questions[-1].lower()
+        current_question = question.lower()
+
+        # Follow-up about the scope of covered goods
+        if (
+            "covered" in previous_question
+            or "products" in previous_question
+            or "goods" in previous_question
+        ) and (
+            "8-digit" in current_question
+            or "digit rule" in current_question
+            or "these goods" in current_question
+        ):
+            retrieval_query = (
+                "CBAM scope of goods covered under Annex I. "
+                "CN code rule: where Annex I lists fewer than "
+                "8 digits, all CN codes starting with those "
+                "digits are covered."
+            )
+
+        else:
+            retrieval_query = (
+                previous_user_questions[-1]
+                + "\n"
+                + question
+            )
+
+
+    # ----------------------------------
+    # 3. Retrieve relevant document chunks
+    # ----------------------------------
+
     retrieval_start = time.perf_counter()
 
-    chunks = retrieve_chunks(question, top_k=1)
+    print(f"\nRetrieval query: {retrieval_query}")
+
+    chunks = retrieve_chunks(retrieval_query, top_k=3)
     print("\n========== RETRIEVED CHUNKS ==========")
 
     for i, chunk in enumerate(chunks, 1):
@@ -56,54 +129,43 @@ Content:
     # 3. System instructions
     # ----------------------------------
     system_prompt = """
+You are a CBAM compliance assistant. Answer the user's question using
+only the document context provided.
 
-You are a document-based CBAM assistant.
-
-Answer only using the provided document context.
-
-Rules:
-1. Do not use outside knowledge.
-2. Do not invent or expand abbreviations.
-3. Preserve regulatory names and references exactly.
-4. Do not invent missing facts or complete partial tables.
-5. Do not assign a CN code to a sector unless the
-   context explicitly shows that association.
-6. If the context contains only part of a table,
-   clearly state that the retrieved context is partial.
-7. Keep included goods and excluded goods separate.
-8. If the answer is not fully supported by context,
-   explain what information is missing.
-9. Do not generate citations. The application adds them.
-
-For CBAM scope questions:
-- List the sectors explicitly stated in the context.
-- Explain how goods are identified if that information
-  is present.
-- Include Annex references and CN code rules only
-  when explicitly stated in the context.
-- Do not infer sector-to-code mappings.
+Guidelines:
+- Start with a direct answer, then give supporting details.
+- When the context contains a list (sectors, goods, dates, steps),
+  include every item in it.
+- In CBAM, covered products and goods are grouped into sectors, so a
+  question about covered products is answered with the covered sectors.
+- Keep what is covered separate from what is excluded.
+- Earlier messages only help you understand follow-up questions.
+  Facts must come from the document context.
+- If the context does not contain the answer, say so in one sentence.
+- Do not add citations. The application adds them.
 """
-
-    user_prompt = f"""
-Document context:
+    
+    user_prompt = f"""Document context:
 {context}
 
-Question:
-{question}
-Answer the user's question using the context above.
-If the context does not contain the answer, say so.
-"""
+Question: {question}"""
+
 
     messages = [
         {
             "role": "system",
             "content": system_prompt
-        },
-        {
-            "role": "user",
-            "content": user_prompt
         }
     ]
+
+    # Add previous conversation history if available
+    messages.extend(valid_history)
+
+    messages.append({
+        "role": "user",
+        "content": user_prompt
+    })
+    
 
     # ----------------------------------
     # 4. Generate answer using Ollama
@@ -121,7 +183,7 @@ If the context does not contain the answer, say so.
             "stream": False,
             "keep_alive": "10m",
             "options": {
-                "num_predict": 250,
+                "num_predict": 600,
                  "temperature": 0
             }
         },
@@ -182,18 +244,32 @@ If the context does not contain the answer, say so.
     return answer + citation_text
 
 
+
 if __name__ == "__main__":
 
-    while True:
+        history = []
 
-        question = input(
-            "\nAsk your CBAM assistant (type 'exit' to quit): "
-        )
+        while True:
 
-        if question.lower() == "exit":
-            break
+            question = input(
+                "\nAsk your CBAM assistant (type 'exit' to quit): "
+            )
 
-        answer = ask_question(question)
+            if question.lower() == "exit":
+                break
 
-        print("\nAssistant:")
-        print(answer)
+            answer = ask_question(question, history)
+
+            print("\nAssistant:")
+            print(answer)
+
+            # Store the conversation for the next question
+            history.append({
+                "role": "user",
+                "content": question
+            })
+
+            history.append({
+                "role": "assistant",
+                "content": answer
+            })

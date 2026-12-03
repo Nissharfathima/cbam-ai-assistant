@@ -1,3 +1,4 @@
+import re
 import requests
 import chromadb
 import pymupdf
@@ -10,48 +11,115 @@ PDF_PATH = (
     / "documents"
     / "EU_CBAM_Knowledge_Base_RAG_public.pdf"
 )
+FIRST_CONTENT_PAGE = 4
+HEADER_PREFIX = "EU CBAM Combined Knowledge Base"
+PAGE_LINE = re.compile(r"^Page \d+$")
+SECTION_HEADING = re.compile(r"^(?:\d+|[A-Z])\.\d+\.\d+\s+\S")
+PARENT_HEADING = re.compile(r"^(?:\d+|[A-Z])\.\d+\s+\S")
 
 
-def extract_text(pdf_path):
-    pages = []
+
+def extract_lines(pdf_path):
+    lines = []
 
     with pymupdf.open(pdf_path) as document:
         for page_number, page in enumerate(document, start=1):
-            text = page.get_text("text")
+            if page_number < FIRST_CONTENT_PAGE:
+                continue
 
-            if text.strip():
-                pages.append({
-                    "page": page_number,
-                    "text": text
-                })
+            for line in page.get_text("text").splitlines():
+                line = line.strip()
 
-    return pages
+                # Skip blank lines and the repeated page header
+                if (
+                    not line
+                    or line.startswith(HEADER_PREFIX)
+                    or PAGE_LINE.match(line)
+                ):
+                    continue
+
+                lines.append({"page": page_number, "text": line})
+
+    return lines
+
+# "2.1.1 Sectors in scope" or "A.4.1 Fertilisers: ..."  -> starts a section
+SECTION_HEADING = re.compile(r"^(?:\d+|[A-Z])\.\d+\.\d+\s+\S")
+
+# "2.1 Goods and sectors covered" -> a parent heading (kept as context)
+PARENT_HEADING = re.compile(r"^(?:\d+|[A-Z])\.\d+\s+\S")
 
 
+def group_into_sections(lines):
+    sections = []
+    current = None
+    parent = ""
 
-def create_chunks(pages, chunk_size=1000, overlap=150):
+    for line in lines:
+        text = line["text"]
+
+        if SECTION_HEADING.match(text):
+            current = {
+                "heading": text,
+                "parent": parent,
+                "page": line["page"],
+                "lines": [],
+            }
+            sections.append(current)
+
+        elif PARENT_HEADING.match(text):
+            parent = text          # remember it, but don't put it in the body
+
+        elif text.startswith(("Part ", "Appendix ")):
+            continue               # part titles: noise between sections
+
+        elif current is not None:
+            current["lines"].append(line)
+
+    return sections
+
+def split_section(section, max_chars=1500):
+    parts = []
+    current_part = []
+    size = 0
+
+    for line in section["lines"]:
+        # Start a new part if adding this line would exceed the limit
+        if current_part and size + len(line["text"]) > max_chars:
+            parts.append(current_part)
+            current_part = []
+            size = 0
+
+        current_part.append(line)
+        size += len(line["text"]) + 1     # +1 for the newline
+
+    if current_part:
+        parts.append(current_part)
+
+    return parts     
+
+def create_chunks(sections, max_chars=1500):
     chunks = []
 
-    for page in pages:
-        text = page["text"]
-        start = 0
+    for section in sections:
+        heading = section["heading"]
+        section_id = heading.split()[0]            # "2.1.1"
+        parts = split_section(section, max_chars)
 
-        while start < len(text):
-            end = start + chunk_size
-            chunk_text = text[start:end].strip()
+        for part_number, part in enumerate(parts, start=1):
+            body = "\n".join(line["text"] for line in part)
 
-            if chunk_text:
-                chunks.append({
-                    "chunk_index": len(chunks),
-                    "page": page["page"],
-                    "text": chunk_text
-                })
+            header = f"{section['parent']}\n{heading}" if section["parent"] else heading
 
-            start += chunk_size - overlap
+            chunks.append({
+                "chunk_index": len(chunks),
+                "section_id": section_id,
+                "section_title": heading,
+                "part": part_number,
+                "page": part[0]["page"],           # page where this part starts
+                "text": f"{header}\n{body}",
+            })
 
-    return chunks
-
-
+    return chunks                      # empty section -> no parts -> no chunk
 
 def embed_and_store(chunks):
     if not chunks:
@@ -110,7 +178,10 @@ def embed_and_store(chunks):
             {
                 "source": PDF_PATH.name,
                 "page": chunk["page"],
-                "chunk_index": chunk["chunk_index"]
+                "chunk_index": chunk["chunk_index"],
+                "section_id": chunk["section_id"],
+                "section_title": chunk["section_title"],
+                "part": chunk["part"],
             }
             for chunk in batch
         ]
@@ -139,13 +210,21 @@ def main():
         print("Please check the PDF filename and documents folder.")
         return
 
-    pages = extract_text(PDF_PATH)
-    chunks = create_chunks(pages)
-    
+    lines = extract_lines(PDF_PATH)
+    sections = group_into_sections(lines)
+    chunks = create_chunks(sections)
 
     print("PDF extraction completed!")
-    print("Pages extracted:", len(pages))
+    print("Lines extracted:", len(lines))
+    print("Sections found:", len(sections))
     print("Chunks created:", len(chunks))
+
+    # Temporary check: the "six sectors" section should be clean
+    for c in chunks:
+        if c["section_id"] == "2.1.1":
+            print("\n--- Section 2.1.1 ---")
+            print(c["text"])
+
     embed_and_store(chunks)
 
     for index, chunk in enumerate(chunks[:3], start=1):

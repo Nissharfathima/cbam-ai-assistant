@@ -50,7 +50,8 @@ def retrieve_chunks(question, top_k=3):
             "text": document,
             "source": metadata["source"],
             "page": metadata["page"],
-            "chunk_index": metadata.get("chunk_index")
+            "chunk_index": metadata.get("chunk_index"),
+            "section_id": metadata.get("section_id")
         })
 
     # Step 3: Add the primary matching chunks
@@ -68,17 +69,12 @@ def retrieve_chunks(question, top_k=3):
     for chunk in list(retrieved_chunks):
         chunk_index = chunk.get("chunk_index")
 
-        if chunk_index is None:
+        if chunk_index is None or chunk.get("section_id") is None:
             continue
 
         page_chunks = collection.get(
-            where={
-                "$and": [
-                    {"source": chunk["source"]},
-                    {"page": chunk["page"]}
-                ]
-            },
-            include=["documents", "metadatas"]
+        where={"section_id": chunk["section_id"]},
+        include=["documents", "metadatas"]
         )
 
         for i, metadata in enumerate(page_chunks["metadatas"]):

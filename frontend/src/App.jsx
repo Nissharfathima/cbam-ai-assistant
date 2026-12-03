@@ -32,6 +32,13 @@ export default function App() {
     const question = text.trim()
     if (!question || loading) return
 
+    // Previous turns for the backend. Error messages are UI-only, and the
+    // API only accepts "user" and "assistant" roles.
+   const history = messages
+    .filter((m) => m.role === 'user' || m.role === 'assistant')
+    .map(({ role, content }) => ({ role, content }))
+    .slice(-6)
+
     setMessages((m) => [...m, { role: 'user', content: question }])
     setInput('')
     setLoading(true)
@@ -40,7 +47,7 @@ export default function App() {
     abortRef.current = controller
 
     try {
-      const answer = await sendQuestion(question, controller.signal)
+      const answer = await sendQuestion(question, history, controller.signal)
       setMessages((m) => [...m, { role: 'assistant', content: answer }])
       setOnline(true)
     } catch (err) {

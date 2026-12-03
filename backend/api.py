@@ -1,7 +1,8 @@
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from typing import Literal
 
 from backend.chat import ask_question
 
@@ -26,12 +27,20 @@ app.add_middleware(
 )
 
 
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
 class ChatRequest(BaseModel):
     question: str
+    history: list[ChatMessage] = Field(default_factory=list)
 
 
 class ChatResponse(BaseModel):
     answer: str
+
 
 
 @app.get("/")
@@ -40,6 +49,7 @@ def health_check():
         "status": "running",
         "message": "CBAM AI Assistant API is running"
     }
+
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -54,7 +64,16 @@ def chat(request: ChatRequest):
         )
 
     try:
-        answer = ask_question(question)
+        # Convert Pydantic messages into dictionaries
+        history = [
+            message.model_dump()
+            for message in request.history
+        ]
+
+        answer = ask_question(
+            question,
+            history=history
+        )
 
         return ChatResponse(
             answer=answer

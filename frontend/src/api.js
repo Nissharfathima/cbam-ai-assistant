@@ -1,7 +1,8 @@
 const API_URL = "http://localhost:8000";
 
-// POST /chat  { question } -> { answer }
-export async function sendQuestion(question, signal) {
+// POST /chat  { question, history } -> { answer }
+// history: [{ role: "user" | "assistant", content: "..." }, ...]
+export async function sendQuestion(question, history, signal) {
   const response = await fetch(`${API_URL}/chat`, {
     method: "POST",
     headers: {
@@ -9,6 +10,7 @@ export async function sendQuestion(question, signal) {
     },
     body: JSON.stringify({
       question: question,
+      history: history,
     }),
     signal, // lets the Stop button cancel the request
   });

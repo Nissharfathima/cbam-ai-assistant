@@ -4,9 +4,21 @@ A local Retrieval-Augmented Generation (RAG) chatbot that answers questions abou
 
 No cloud APIs and no API keys. Everything runs on your machine.
 
-**Version 1.0.0**: first release. Further optimisations are planned.
+**Version 2.0.0**: conversation history, section-based chunking, a larger local model and a simplified prompt. See [What's new in Version 2](#whats-new-in-version-2).
 
 ## Screenshots
+
+### Version 2
+
+**Conversation history: the request payload sent to `/chat` carries earlier turns**
+
+<img src="docs/images/v2-conversation-history.png" width="900" alt="Chat answering 'Which products are covered by CBAM?' with all six sectors, followed by 'What is CN'. Browser DevTools Network tab shows the /chat request payload containing a history array of previous user and assistant messages">
+
+**Follow-up question answered from the CN-code table**
+
+<img src="docs/images/v2-follow-up-cn-codes.png" width="700" alt="Chat explaining Combined Nomenclature (CN), then answering a question about CN codes by listing the cement CN codes from the knowledge base">
+
+### Version 1
 
 **Home screen with suggested questions**
 
@@ -15,6 +27,57 @@ No cloud APIs and no API keys. Everything runs on your machine.
 **Answer grounded in the source document**
 
 <img src="docs/images/chat-answer.png" width="700" alt="CBAM AI Assistant answering 'Which products are covered by CBAM?' with the six covered sectors, citing page 9 of the knowledge base PDF">
+
+## What's new in Version 2
+
+### The problem
+
+Asked *"Which products are covered by CBAM?"*, Version 1 often listed only four of the six sectors and left out **aluminium** and **hydrogen**. At one point it even listed products the document explicitly **excludes**.
+
+Debugging showed that the model wasn't the main issue. Retrieval was.
+
+### What was wrong, and how it was fixed
+
+| # | Problem found | Root cause | Fix |
+|---|---|---|---|
+| 1 | Sectors missing from answers | Fixed 1,000-character chunks glued the "six sectors" sentence to half of a CN-code table. The table was cut before the aluminium and hydrogen rows, so the model followed the table. | **Section-based chunking**: split on the document's own headings (`2.1.1`, `A.4.1`, …), so each section is one self-contained chunk. |
+| 2 | Huge or broken chunks | Large tables (up to ~9,600 characters) and rows cut mid-line | Size cap of ~1,500 characters, splitting **only between lines**. The section heading is repeated in every part. |
+| 3 | Noise in chunks | Page headers, page numbers and table-of-contents pages were embedded as content | Skip the cover and TOC pages and strip repeated headers before chunking. |
+| 4 | Old answers after changing the PDF | Re-ingesting added chunks without removing old ones, and the API cached the collection | Clear the collection on every ingest, and look it up on each request. |
+| 5 | Follow-up questions ignored context | The frontend never sent history, and the retrieval query ignored it | Send `history` with each request. Combine the previous and current question for retrieval. Strip citations from past answers. |
+| 6 | Wrong items and misread negations | `llama3.2:1b` dropped list items and read "not included" as "included" | Switched to `llama3.2:3b`. |
+| 7 | Model refused to answer | A prompt of about 20 "do not" rules made the 3B model over-cautious, and it didn't connect "products" to "sectors" | **A short, positive prompt** (7 guidelines), with one line connecting the user's wording to the document's wording. |
+
+### Results
+
+| Metric | Version 1 | Version 2 |
+|---|---|---|
+| Chunks in vector store | 273 (fixed-size) | 179 (one topic each) |
+| "Which products are covered?" | 4 of 6 sectors | **All 6 sectors** |
+| Follow-up questions | Not supported | Supported via conversation history |
+| Prompt size for that question | ~1,150 tokens | ~950 tokens |
+
+### Key learnings
+
+1. **Chunking matters more than the model.** Switching models didn't fix the missing sectors. Fixing the chunks did.
+2. **Read the document before writing the chunker.** Its headings, page headers, TOC and tables decide the strategy.
+3. **Every chunk should make sense on its own.** Repeat the heading in every part.
+4. **Check the retrieved chunks before blaming the LLM.** Printing them showed the real problem straight away.
+5. **Small models need a few positive instructions, not long lists of prohibitions.**
+
+### Known limitations
+
+- A question that asks about several sectors at once (for example, CN codes for all six) may be answered for only the first one, because only the top 3 sections are retrieved.
+- Answers can refer to internal source IDs (S1–S5) instead of regulation names.
+- The sources list includes every retrieved chunk, not only the ones the answer used.
+- On CPU, the 3B model takes roughly 30–60 seconds per answer.
+
+### Next steps
+
+- **Retrieval accuracy**: hybrid search (keywords plus vectors) for exact CN codes, re-ranking, and splitting multi-part questions into several queries.
+- **Response time**: streaming responses token by token, and GPU acceleration where available.
+- **Source citations**: map S1–S5 to regulation names, and cite only the sections the answer used.
+- **Evaluation**: a small test set of questions with expected answers, to measure each change.
 
 ## Tech Stack
 
@@ -144,9 +207,13 @@ Open the frontend URL shown in your terminal (by default http://localhost:5173).
 6. The local LLM generates an answer based on the retrieved context.
 
 ```
-PDF ──► extract text ──► chunk ──► embed (nomic-embed-text) ──► ChromaDB
-                                                                  │
-Question ──► embed ──► similarity search (top 5 chunks) ◄─────────┘
+PDF ──► extract lines ──► group by section heading ──► split long sections
+                                    │
+                                    ▼
+                   embed (nomic-embed-text) ──► ChromaDB
+                                                    │
+Question + previous question ──► embed ──► similarity search
+                                           (top 3 sections + neighbouring parts) ◄─┘
                               │
                               ▼
             local LLM answers using only that context
@@ -160,7 +227,7 @@ Question ──► embed ──► similarity search (top 5 chunks) ◄───
 ```
 cbam-ai-assistant/
 ├── backend/
-│   ├── ingest.py        # Extract, chunk, embed and store PDFs in ChromaDB
+│   ├── ingest.py        # Extract, chunk by section, embed and store in ChromaDB
 │   ├── retrieve.py      # Find the most relevant chunks for a question
 │   ├── chat.py          # Build the prompt and call the local LLM
 │   ├── api.py           # FastAPI app (GET /, POST /chat)
@@ -175,7 +242,9 @@ cbam-ai-assistant/
 | Method | Endpoint | Body                              | Response                       |
 |--------|----------|-----------------------------------|--------------------------------|
 | GET    | `/`      | none                              | `{ "status": "running", ... }` |
-| POST   | `/chat`  | `{ "question": "What is CBAM?" }` | `{ "answer": "..." }`          |
+| POST   | `/chat`  | `{ "question": "What is CBAM?", "history": [] }` | `{ "answer": "..." }`          |
+
+`history` is optional: a list of earlier turns, each `{ "role": "user" | "assistant", "content": "..." }`. The backend uses the last 6 messages.
 
 Example:
 
